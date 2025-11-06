@@ -1,0 +1,140 @@
+# ============================================================
+# RouteMind — comprehensive .gitignore
+# ============================================================
+
+# --- OS / Editor ---
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.history/
+*.sublime-workspace
+*.sublime-project
+
+# --- Environment ---
+.env
+.env.local
+.env.*.local
+.env.production
+.env.staging
+*.pem
+*.key
+*.p12
+*.pfx
+
+# --- Elixir / Phoenix ---
+backend/_build/
+backend/deps/
+backend/.elixir_ls/
+backend/.lexical/
+backend/priv/static/uploads/
+backend/priv/static/assets/
+backend/*.ez
+backend/erl_crash.dump
+
+# Phoenix digest
+backend/priv/static/cache_manifest.json
+
+# Test coverage
+backend/cover/
+
+# --- Node / Frontend ---
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/build/
+frontend/.turbo/
+
+node_modules/
+dist/
+build/
+.vite/
+.turbo/
+
+*.tsbuildinfo
+
+# --- Python (optimization service) ---
+optimizer/__pycache__/
+optimizer/*.pyc
+optimizer/*.pyo
+optimizer/.venv/
+optimizer/venv/
+optimizer/.pytest_cache/
+optimizer/.mypy_cache/
+optimizer/htmlcov/
+optimizer/.coverage
+optimizer/dist/
+optimizer/build/
+optimizer/*.egg-info/
+optimizer/.ruff_cache/
+
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+htmlcov/
+.coverage
+*.egg-info/
+.ruff_cache/
+
+# --- PostgreSQL / Database ---
+*.dump
+*.sql.gz
+db_data/
+postgres_data/
+
+# --- Redis ---
+redis_data/
+dump.rdb
+appendonly.aof
+
+# --- Docker ---
+docker-compose.override.yml
+
+# --- Terraform / Infrastructure ---
+infra/.terraform/
+infra/terraform.tfstate
+infra/terraform.tfstate.backup
+infra/.terraform.lock.hcl
+infra/terraform.tfvars
+*.tfvars
+
+# --- Logs ---
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# --- Test artifacts ---
+test-results/
+playwright-report/
+coverage/
+lcov.info
+
+# --- Certificates ---
+ssl/
+certs/
+*.crt
+*.csr
+
+# --- Misc ---
+tmp/
+temp/
+.cache/
+.parcel-cache/
