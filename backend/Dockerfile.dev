@@ -1,0 +1,27 @@
+FROM elixir:1.16-alpine AS dev
+
+# Install build dependencies
+RUN apk add --no-cache \
+  build-base \
+  git \
+  curl \
+  inotify-tools \
+  postgresql-client
+
+WORKDIR /app
+
+# Install hex + rebar
+RUN mix local.hex --force && mix local.rebar --force
+
+# Copy dependency manifests first for layer caching
+COPY mix.exs mix.lock ./
+
+# Install dependencies
+RUN MIX_ENV=dev mix deps.get
+
+# Copy application source
+COPY . .
+
+EXPOSE 4000
+
+CMD ["mix", "phx.server"]
