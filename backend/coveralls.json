@@ -1,0 +1,12 @@
+{
+  "skip_files": [
+    "lib/routemind/repo.ex",
+    "lib/routemind/application.ex",
+    "lib/routemind_web/telemetry.ex",
+    "test/support"
+  ],
+  "minimum_coverage": 70,
+  "treat_no_relevant_lines_as_covered": true,
+  "output_dir": "cover/",
+  "template": "lcov"
+}
