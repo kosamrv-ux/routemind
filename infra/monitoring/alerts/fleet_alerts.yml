@@ -1,0 +1,76 @@
+groups:
+  - name: routemind_fleet
+    interval: 60s
+    rules:
+      # Alert when route failure rate exceeds 10% over a 15-minute window
+      - alert: HighRouteFailureRate
+        expr: |
+          rate(routemind_routes_failed_total[15m])
+          / (rate(routemind_routes_dispatched_total[15m]) + 0.001)
+          > 0.10
+        for: 5m
+        labels:
+          severity: warning
+          team: ops
+        annotations:
+          summary: "High route failure rate ({{ $value | humanizePercentage }})"
+          description: >
+            Route failure rate for fleet {{ $labels.fleet_id }} is
+            {{ $value | humanizePercentage }} over the last 15 minutes.
+            Investigate VRP solver and driver connectivity.
+
+      # Alert when GPS data has not been received for > 5 minutes
+      - alert: GpsIngestionStalled
+        expr: |
+          rate(routemind_gps_events_total[5m]) == 0
+        for: 5m
+        labels:
+          severity: critical
+          team: ops
+        annotations:
+          summary: "GPS ingestion stalled"
+          description: >
+            No GPS events have been received in the last 5 minutes.
+            Check device connectivity and ingest pipeline.
+
+      # Alert when P99 API latency exceeds 2 seconds
+      - alert: HighApiLatency
+        expr: |
+          histogram_quantile(0.99,
+            sum(rate(routemind_http_request_duration_milliseconds_bucket[5m])) by (le)
+          ) > 2000
+        for: 3m
+        labels:
+          severity: warning
+          team: backend
+        annotations:
+          summary: "API P99 latency above 2s ({{ $value | humanizeDuration }})"
+          description: >
+            The 99th percentile API response time has exceeded 2 seconds.
+            Check database query performance and connection pool.
+
+      # Alert on Oban job backlog
+      - alert: ObanQueueBacklog
+        expr: oban_queue_depth > 1000
+        for: 2m
+        labels:
+          severity: warning
+          team: backend
+        annotations:
+          summary: "Oban queue depth above 1000 ({{ $value }} jobs)"
+          description: >
+            Queue {{ $labels.queue }} has {{ $value }} pending jobs.
+            Workers may be slow or crashed.
+
+      # Alert when Redis is unreachable
+      - alert: RedisDown
+        expr: redis_up == 0
+        for: 1m
+        labels:
+          severity: critical
+          team: infra
+        annotations:
+          summary: "Redis is unreachable"
+          description: >
+            Redis instance is not responding. This affects rate limiting,
+            token store, and KPI caching.

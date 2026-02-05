@@ -1,0 +1,49 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    app: routemind
+    environment: production
+
+rule_files:
+  - "alerts/*.yml"
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  # Phoenix/Elixir backend — PromEx exposes /metrics
+  - job_name: "routemind_backend"
+    static_configs:
+      - targets: ["backend:4000"]
+    metrics_path: /metrics
+    scrape_interval: 10s
+
+  # Python optimizer service
+  - job_name: "routemind_optimizer"
+    static_configs:
+      - targets: ["optimizer:8000"]
+    metrics_path: /metrics
+    scrape_interval: 30s
+
+  # PostgreSQL via postgres_exporter
+  - job_name: "postgres"
+    static_configs:
+      - targets: ["postgres_exporter:9187"]
+
+  # Redis via redis_exporter
+  - job_name: "redis"
+    static_configs:
+      - targets: ["redis_exporter:9121"]
+
+  # Node exporter (host-level metrics)
+  - job_name: "node"
+    static_configs:
+      - targets: ["node_exporter:9100"]
+
+  # Prometheus self-scrape
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]
