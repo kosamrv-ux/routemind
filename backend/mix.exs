@@ -84,13 +84,21 @@ defmodule Routemind.MixProject do
       {:opentelemetry_api, "~> 1.4"},
       {:opentelemetry_phoenix, "~> 2.0"},
       {:opentelemetry_ecto, "~> 1.2"},
+      {:prom_ex, "~> 1.9"},
+      {:sentry, "~> 10.6"},
+
+      # AWS (S3 for proof-of-delivery photos)
+      {:ex_aws, "~> 2.5"},
+      {:ex_aws_s3, "~> 2.5"},
+      {:sweet_xml, "~> 0.7"},
 
       # Development tools
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
       {:excoveralls, "~> 0.18", only: :test},
       {:ex_machina, "~> 2.8", only: :test},
-      {:faker, "~> 0.18", only: [:dev, :test]}
+      {:faker, "~> 0.18", only: [:dev, :test]},
+      {:mox, "~> 1.1", only: :test}
     ]
   end
 
