@@ -15,17 +15,24 @@ defmodule Routemind.Workers.OptimizeRouteWorker do
   an error note in metadata so the dispatcher can retry manually.
   """
 
-  use Oban.Worker, queue: :optimize, max_attempts: 3
+  use Oban.Worker,
+    queue: :optimize,
+    max_attempts: 5,
+    unique: [period: 120, fields: [:args], states: [:available, :scheduled, :executing]]
 
   alias Routemind.Routes
   alias Routemind.Optimization
+  alias Routemind.Cache
   alias Phoenix.PubSub
 
   require Logger
 
   @impl Oban.Worker
-  def perform(%Oban.Job{args: %{"route_id" => route_id}}) do
-    Logger.info("Starting route optimization", route_id: route_id)
+  def timeout(_job), do: :timer.seconds(90)
+
+  @impl Oban.Worker
+  def perform(%Oban.Job{args: %{"route_id" => route_id}, attempt: attempt}) do
+    Logger.info("Starting route optimization", route_id: route_id, attempt: attempt)
 
     with {:ok, route} <- Routes.get_route_with_stops(route_id),
          :ok <- validate_route_for_optimization(route),
@@ -33,6 +40,8 @@ defmodule Routemind.Workers.OptimizeRouteWorker do
          {:ok, vrp_payload} <- Optimization.build_vrp_payload(route),
          {:ok, solution} <- Optimization.solve(vrp_payload),
          {:ok, updated_route} <- Routes.apply_solution(route, solution) do
+      # Bust route cache so dispatchers see fresh data immediately
+      Cache.invalidate_route(updated_route.fleet_id, route_id)
       broadcast_optimization_complete(updated_route)
       Logger.info("Route optimization complete",
         route_id: route_id,

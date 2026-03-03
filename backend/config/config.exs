@@ -29,20 +29,35 @@ config :routemind, Oban,
   repo: Routemind.Repo,
   notifier: Oban.Notifiers.Postgres,
   plugins: [
-    Oban.Plugins.Pruner,
+    # Prune completed/discarded jobs: keep 7 days of history for audit
+    {Oban.Plugins.Pruner, max_age: 7 * 24 * 60 * 60},
+    # Rescue jobs that were executing when the node crashed (orphan timeout 5 min)
+    {Oban.Plugins.Lifeline, rescue_after: :timer.minutes(5)},
+    # Deduplicate unique jobs on startup (handles duplicate enqueue on retry)
+    Oban.Plugins.Gossip,
     {Oban.Plugins.Cron,
      crontab: [
        # Recalculate ETAs for all active routes every 2 minutes
        {"*/2 * * * *", Routemind.Workers.EtaBatchWorker},
+       # Sweep discarded jobs and alert on stale failures every 15 minutes
+       {"*/15 * * * *", Routemind.Workers.DeadLetterSweepWorker},
+       # Fleet KPI aggregation nightly at 01:00 UTC
+       {"0 1 * * *", Routemind.Workers.FleetKpiWorker},
        # Clean up stale GPS event partitions on the 1st of each month
        {"0 2 1 * *", Routemind.Workers.PartitionMaintenanceWorker}
      ]}
   ],
   queues: [
-    optimize: 3,
-    eta_recalc: 10,
-    webhooks: 5,
-    default: 5
+    # Route optimization: bounded by optimizer pod capacity (3 concurrent VRP solves)
+    optimize: [limit: 3, paused: false],
+    # ETA recalculation: high-throughput fan-out, one job per active vehicle
+    eta_recalc: [limit: 20, paused: false],
+    # Outbound webhooks: rate-limited to avoid overwhelming customer endpoints
+    webhooks: [limit: 10, paused: false],
+    # GPS ingest background tasks: partition maintenance, indexing
+    gps_ingest: [limit: 5, paused: false],
+    # General background work
+    default: [limit: 10, paused: false]
   ]
 
 # Tesla HTTP client for optimizer service
