@@ -10,7 +10,13 @@ defmodule RoutemindWeb.RouteController do
   use RoutemindWeb, :controller
 
   alias Routemind.Routes
+  alias Routemind.Cache
+  alias Routemind.Cache.KeyBuilder
   alias RoutemindWeb.RouteJSON
+
+  # Cache TTLs
+  @route_list_ttl_s 60
+  @route_detail_ttl_s 30
 
   action_fallback RoutemindWeb.FallbackController
 
@@ -21,14 +27,24 @@ defmodule RoutemindWeb.RouteController do
     planned_date = parse_date(Map.get(params, "filter[planned_date]"))
     {page, per_page} = parse_pagination(params)
 
-    routes = Routes.list_routes(fleet_id,
-      status: status,
-      planned_date: planned_date,
-      page: page,
-      per_page: per_page
-    )
+    cache_key = KeyBuilder.route_list(fleet_id, status, page)
 
-    total = Routes.count_routes(fleet_id, status: status, planned_date: planned_date)
+    {routes, total} =
+      case Cache.get(cache_key) do
+        {:ok, %{"routes" => r, "total" => t}} ->
+          {r, t}
+
+        {:miss, _} ->
+          routes = Routes.list_routes(fleet_id,
+            status: status,
+            planned_date: planned_date,
+            page: page,
+            per_page: per_page
+          )
+          total = Routes.count_routes(fleet_id, status: status, planned_date: planned_date)
+          Cache.put(cache_key, %{"routes" => routes, "total" => total}, @route_list_ttl_s)
+          {routes, total}
+      end
 
     render(conn, :index,
       routes: routes,
@@ -36,7 +52,8 @@ defmodule RoutemindWeb.RouteController do
         total_count: total,
         page: page,
         per_page: per_page,
-        total_pages: ceil(total / per_page)
+        total_pages: ceil(total / per_page),
+        links: pagination_links(conn, page, per_page, total)
       }
     )
   end
@@ -44,8 +61,19 @@ defmodule RoutemindWeb.RouteController do
   @doc "GET /api/v1/routes/:id"
   def show(conn, %{"id" => id}) do
     fleet_id = conn.assigns.fleet_id
+    cache_key = KeyBuilder.route_with_stops(fleet_id, id)
 
-    with {:ok, route} <- Routes.get_route(fleet_id, id) do
+    result =
+      case Cache.get(cache_key) do
+        {:ok, cached} -> {:ok, cached}
+        {:miss, _} ->
+          with {:ok, route} <- Routes.get_route(fleet_id, id) do
+            Cache.put(cache_key, route, @route_detail_ttl_s)
+            {:ok, route}
+          end
+      end
+
+    with {:ok, route} <- result do
       render(conn, :show, route: route)
     end
   end
@@ -121,5 +149,18 @@ defmodule RoutemindWeb.RouteController do
       {:ok, date} -> date
       _ -> nil
     end
+  end
+
+  defp pagination_links(conn, page, per_page, total) do
+    total_pages = ceil(total / per_page)
+    base = conn.request_path
+
+    %{
+      self: "#{base}?page=#{page}&per_page=#{per_page}",
+      first: "#{base}?page=1&per_page=#{per_page}",
+      last: "#{base}?page=#{total_pages}&per_page=#{per_page}",
+      prev: if(page > 1, do: "#{base}?page=#{page - 1}&per_page=#{per_page}", else: nil),
+      next: if(page < total_pages, do: "#{base}?page=#{page + 1}&per_page=#{per_page}", else: nil)
+    }
   end
 end
