@@ -1,0 +1,218 @@
+name: Deploy
+
+on:
+  push:
+    branches:
+      - main          # Triggers staging deploy
+      - release/**    # Triggers production deploy on matching tag push
+
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment (staging or production)"
+        required: true
+        type: choice
+        options: [staging, production]
+      image_tag:
+        description: "Image tag to deploy (defaults to current SHA)"
+        required: false
+
+permissions:
+  id-token: write   # For OIDC AWS authentication
+  contents: read
+  deployments: write
+
+env:
+  AWS_REGION: us-east-1
+  ECR_REGISTRY: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.us-east-1.amazonaws.com
+  BACKEND_REPO: routemind-${{ github.event.inputs.environment || 'staging' }}/backend
+  OPTIMIZER_REPO: routemind-${{ github.event.inputs.environment || 'staging' }}/optimizer
+
+jobs:
+  # ──────────────────────────────────────────────────────────────────────────
+  # 1. Build & push Docker images to ECR
+  # ──────────────────────────────────────────────────────────────────────────
+  build:
+    name: Build and push images
+    runs-on: ubuntu-22.04
+
+    outputs:
+      image_tag: ${{ steps.meta.outputs.tag }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Determine image tag
+        id: meta
+        run: |
+          TAG="${{ github.event.inputs.image_tag || github.sha }}"
+          echo "tag=${TAG:0:12}" >> "$GITHUB_OUTPUT"
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push backend image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          push: true
+          tags: |
+            ${{ env.ECR_REGISTRY }}/${{ env.BACKEND_REPO }}:${{ steps.meta.outputs.tag }}
+            ${{ env.ECR_REGISTRY }}/${{ env.BACKEND_REPO }}:latest
+          cache-from: type=registry,ref=${{ env.ECR_REGISTRY }}/${{ env.BACKEND_REPO }}:latest
+          cache-to: type=inline
+          build-args: |
+            MIX_ENV=prod
+
+      - name: Build and push optimizer image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./optimizer
+          file: ./optimizer/Dockerfile
+          push: true
+          tags: |
+            ${{ env.ECR_REGISTRY }}/${{ env.OPTIMIZER_REPO }}:${{ steps.meta.outputs.tag }}
+            ${{ env.ECR_REGISTRY }}/${{ env.OPTIMIZER_REPO }}:latest
+          cache-from: type=registry,ref=${{ env.ECR_REGISTRY }}/${{ env.OPTIMIZER_REPO }}:latest
+          cache-to: type=inline
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # 2. Deploy to staging (every push to main)
+  # ──────────────────────────────────────────────────────────────────────────
+  deploy-staging:
+    name: Deploy to staging
+    runs-on: ubuntu-22.04
+    needs: build
+    environment:
+      name: staging
+      url: https://api-staging.routemind.io
+
+    if: |
+      github.ref == 'refs/heads/main' ||
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'staging')
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Run DB migrations
+        run: |
+          aws ecs run-task \
+            --cluster routemind-staging-cluster \
+            --task-definition routemind-staging-backend-migrate \
+            --network-configuration '{"awsvpcConfiguration":{"subnets":["${{ secrets.STAGING_PRIVATE_SUBNET }}"],"securityGroups":["${{ secrets.STAGING_APP_SG }}"],"assignPublicIp":"DISABLED"}}' \
+            --launch-type FARGATE \
+            --overrides '{"containerOverrides":[{"name":"backend","command":["bin/routemind","eval","Routemind.Release.migrate()"]}]}' \
+            --wait-for-running-tasks
+
+      - name: Update ECS task definition with new image
+        id: task-def
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: infra/ecs/backend-task-def.json
+          container-name: backend
+          image: ${{ env.ECR_REGISTRY }}/routemind-staging/backend:${{ needs.build.outputs.image_tag }}
+
+      - name: Deploy to ECS
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v1
+        with:
+          task-definition: ${{ steps.task-def.outputs.task-definition }}
+          service: routemind-staging-backend
+          cluster: routemind-staging-cluster
+          wait-for-service-stability: true
+          codedeploy-appspec: ""
+
+      - name: Smoke test staging
+        run: |
+          sleep 15
+          STATUS=$(curl -sf -o /dev/null -w "%{http_code}" https://api-staging.routemind.io/api/v1/readiness)
+          if [ "$STATUS" != "200" ]; then
+            echo "Smoke test failed: HTTP $STATUS"
+            exit 1
+          fi
+          echo "Staging healthy (HTTP $STATUS)"
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # 3. Deploy to production (manual approval gate)
+  # ──────────────────────────────────────────────────────────────────────────
+  deploy-production:
+    name: Deploy to production
+    runs-on: ubuntu-22.04
+    needs: [build, deploy-staging]
+    environment:
+      name: production
+      url: https://api.routemind.io
+
+    if: |
+      startsWith(github.ref, 'refs/heads/release/') ||
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'production')
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_PROD_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Run DB migrations (production)
+        run: |
+          aws ecs run-task \
+            --cluster routemind-production-cluster \
+            --task-definition routemind-production-backend-migrate \
+            --network-configuration '{"awsvpcConfiguration":{"subnets":["${{ secrets.PROD_PRIVATE_SUBNET_A }}","${{ secrets.PROD_PRIVATE_SUBNET_B }}"],"securityGroups":["${{ secrets.PROD_APP_SG }}"],"assignPublicIp":"DISABLED"}}' \
+            --launch-type FARGATE \
+            --overrides '{"containerOverrides":[{"name":"backend","command":["bin/routemind","eval","Routemind.Release.migrate()"]}]}'
+
+      - name: Update ECS task definition with new image
+        id: task-def
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: infra/ecs/backend-task-def.json
+          container-name: backend
+          image: ${{ env.ECR_REGISTRY }}/routemind-production/backend:${{ needs.build.outputs.image_tag }}
+
+      - name: Blue/green deploy to production (CodeDeploy)
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v1
+        with:
+          task-definition: ${{ steps.task-def.outputs.task-definition }}
+          service: routemind-production-backend
+          cluster: routemind-production-cluster
+          wait-for-service-stability: true
+          codedeploy-application: routemind-production-backend
+          codedeploy-deployment-group: routemind-production-backend-dg
+
+      - name: Post-deploy health check
+        run: |
+          for i in 1 2 3; do
+            STATUS=$(curl -sf -o /dev/null -w "%{http_code}" https://api.routemind.io/api/v1/readiness)
+            if [ "$STATUS" = "200" ]; then
+              echo "Production healthy (HTTP $STATUS)"
+              exit 0
+            fi
+            echo "Attempt $i: HTTP $STATUS — retrying..."
+            sleep 30
+          done
+          echo "Production health check failed after 3 attempts"
+          exit 1
+
+      - name: Notify deployment channel
+        if: always()
+        run: |
+          STATUS="${{ job.status }}"
+          curl -sf -X POST "${{ secrets.SLACK_WEBHOOK_URL }}" \
+            -H "Content-Type: application/json" \
+            -d "{\"text\":\"Routemind production deploy $STATUS — tag ${{ needs.build.outputs.image_tag }} by ${{ github.actor }}\"}"
