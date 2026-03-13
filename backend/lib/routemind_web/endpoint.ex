@@ -32,6 +32,7 @@ defmodule RoutemindWeb.Endpoint do
     cookie_key: "request_logger"
 
   plug Plug.RequestId
+  plug RoutemindWeb.Plugs.SecurityHeaders
   plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
 
   plug Plug.Parsers,
