@@ -37,6 +37,16 @@ if config_env() == :prod do
   config :routemind, :redix,
     url: fetch_env!("REDIS_URL")
 
+  # CORS allowed origins — comma-separated list, no wildcards
+  cors_origins =
+    get_env("CORS_ALLOWED_ORIGINS", "https://app.routemind.io,https://admin.routemind.io")
+    |> String.split(",")
+    |> Enum.map(&String.trim/1)
+    |> Enum.reject(&(&1 == ""))
+
+  config :routemind, :cors_allowed_origins, cors_origins
+  config :routemind, :env, :prod
+
   if System.get_env("SENTRY_DSN") do
     config :sentry,
       dsn: System.get_env("SENTRY_DSN"),
