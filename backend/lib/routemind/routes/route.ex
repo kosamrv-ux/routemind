@@ -36,6 +36,8 @@ defmodule Routemind.Routes.Route do
     field :total_demand_kg, :decimal
     field :dispatched_at, :utc_datetime_usec
     field :completed_at, :utc_datetime_usec
+    field :archived_at, :utc_datetime_usec
+    field :optimization_error_count, :integer, default: 0
     field :metadata, :map, default: %{}
 
     belongs_to :fleet, Routemind.Fleets.Fleet
@@ -85,8 +87,26 @@ defmodule Routemind.Routes.Route do
     end
   end
 
+  def archive_changeset(route) do
+    if is_nil(route.archived_at) do
+      change(route, %{archived_at: DateTime.utc_now()})
+    else
+      route
+      |> change()
+      |> add_error(:archived_at, "route is already archived")
+    end
+  end
+
+  def increment_error_count(route) do
+    change(route, %{optimization_error_count: (route.optimization_error_count || 0) + 1})
+  end
+
   @doc "Returns true if no further status changes are possible."
   def terminal?(%__MODULE__{status: status}), do: status in @terminal_statuses
+
+  @doc "Returns true if the route has been soft-deleted."
+  def archived?(%__MODULE__{archived_at: nil}), do: false
+  def archived?(%__MODULE__{}), do: true
 
   defp validate_planned_date(changeset) do
     case get_change(changeset, :planned_date) do
