@@ -37,24 +37,24 @@ defmodule Routemind.MixProject do
   defp deps do
     [
       # Phoenix framework
-      {:phoenix, "~> 1.7.14"},
+      {:phoenix, "~> 1.7.21"},           # 1.7.14 → 1.7.21 (security patches)
       {:phoenix_ecto, "~> 4.6"},
       {:ecto_sql, "~> 3.12"},
       {:postgrex, "~> 0.19"},
-      {:phoenix_html, "~> 4.1"},
-      {:phoenix_live_reload, "~> 1.2", only: :dev},
+      {:phoenix_html, "~> 4.2"},          # 4.1 → 4.2
+      {:phoenix_live_reload, "~> 1.5", only: :dev},
       {:phoenix_live_view, "~> 1.0"},
       {:floki, ">= 0.30.0", only: :test},
-      {:phoenix_live_dashboard, "~> 0.8.3"},
-      {:esbuild, "~> 0.8", runtime: Mix.env() == :dev},
+      {:phoenix_live_dashboard, "~> 0.8.6"},
+      {:esbuild, "~> 0.9", runtime: Mix.env() == :dev},
       {:tailwind, "~> 0.2", runtime: Mix.env() == :dev},
       {:heroicons, "~> 0.5", runtime: false},
       {:telemetry_metrics, "~> 1.0"},
-      {:telemetry_poller, "~> 1.0"},
+      {:telemetry_poller, "~> 1.1"},      # 1.0 → 1.1
       {:gettext, "~> 0.26"},
       {:jason, "~> 1.4"},
-      {:dns_cluster, "~> 0.1.1"},
-      {:bandit, "~> 1.5"},
+      {:dns_cluster, "~> 0.1.3"},         # 0.1.1 → 0.1.3
+      {:bandit, "~> 1.6"},                # 1.5 → 1.6 (HTTP/2 security fix)
 
       # Geospatial
       {:geo_postgis, "~> 3.7"},
@@ -66,14 +66,14 @@ defmodule Routemind.MixProject do
       {:bcrypt_elixir, "~> 3.1"},
 
       # Job queue
-      {:oban, "~> 2.18"},
+      {:oban, "~> 2.19"},                 # 2.18 → 2.19 (Lifeline improvements)
 
       # Redis
       {:redix, "~> 1.5"},
       {:phoenix_pubsub_redis, "~> 3.0"},
 
       # HTTP client (for optimizer service)
-      {:tesla, "~> 1.12"},
+      {:tesla, "~> 1.13"},                # 1.12 → 1.13
       {:hackney, "~> 1.20"},
 
       # Validation and changesets
@@ -85,7 +85,7 @@ defmodule Routemind.MixProject do
       {:opentelemetry_phoenix, "~> 2.0"},
       {:opentelemetry_ecto, "~> 1.2"},
       {:prom_ex, "~> 1.9"},
-      {:sentry, "~> 10.6"},
+      {:sentry, "~> 10.8"},               # 10.6 → 10.8 (better envelope support)
 
       # AWS (S3 for proof-of-delivery photos)
       {:ex_aws, "~> 2.5"},
@@ -98,7 +98,7 @@ defmodule Routemind.MixProject do
       {:excoveralls, "~> 0.18", only: :test},
       {:ex_machina, "~> 2.8", only: :test},
       {:faker, "~> 0.18", only: [:dev, :test]},
-      {:mox, "~> 1.1", only: :test}
+      {:mox, "~> 1.2", only: :test}       # 1.1 → 1.2
     ]
   end
 
