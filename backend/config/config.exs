@@ -43,6 +43,8 @@ config :routemind, Oban,
        {"*/15 * * * *", Routemind.Workers.DeadLetterSweepWorker},
        # Fleet KPI aggregation nightly at 01:00 UTC
        {"0 1 * * *", Routemind.Workers.FleetKpiWorker},
+       # Soft-archive stale completed/cancelled routes at 02:30 UTC
+       {"30 2 * * *", Routemind.Workers.StaleRouteArchiverWorker},
        # Clean up stale GPS event partitions on the 1st of each month
        {"0 2 1 * *", Routemind.Workers.PartitionMaintenanceWorker}
      ]}
