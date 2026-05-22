@@ -5,7 +5,46 @@ All notable changes to this project will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] — Scale & Security Phase (March–April 2026)
+## [1.0.0] — 2026-06-14 — Enterprise GA
+
+### Added
+- Multi-tenancy: `organizations` table, `org_id` FK on all tenant-scoped resources, OrgScope plug
+- TenantQuery helpers with credo CI lint rule to prevent missing `for_org` calls
+- SSO stub: Okta OIDC and Google Workspace OIDC with `/api/v1/auth/sso/authorize` + `/callback`
+- Webhook delivery system: subscriptions, HMAC-SHA256 signing, auto-disable after 5 failures
+- API key management: bcrypt hashing, scope system, rotation, revocation
+- Audit log viewer endpoint with CSV export (admin-only, enterprise plan)
+- `/api/v2/` endpoints: cursor-based pagination, embedded vehicle location, async optimize
+- OpenAPI 3.1 specification (`docs/api/openapi.yaml`) covering all major endpoints
+- v1→v2 migration guide (`docs/api/v1-to-v2-migration.md`)
+- HERE Maps integration: geocoding, travel-time matrix, traffic flow
+- Stripe webhook handler: subscription lifecycle → org plan sync
+- Distance matrix caching in Redis (6h TTL, 65% optimize speedup for repeat routes)
+- Organization settings page and API key management UI (React)
+- Webhooks management UI with event selector
+- ADR-009: Multi-tenancy via shared schema with org_id row-level scoping
+- CONTRIBUTING.md, complete API docs, production deployment notes in README
+
+### Fixed
+- Division-by-zero in fleet summary for newly-created empty orgs
+- 6–7 hour ETA drift for US fleets using wall-clock time-window constraints (timezone normalization)
+- CP1252-encoded address strings from legacy Windows import tools (EncodingSanitizer plug)
+- ETA countdown panel 1–2 s flicker on WebSocket reconnect (grace-period extrapolation)
+- GPS batch rollback from Teltonika FMB140 duplicate flush on reconnect (DedupFilter)
+- RouteBuilderPage crash on empty stops array + out-of-bounds drag-drop
+
+### Performance
+- 5 covering indexes from pg_stat_statements profiling (p99 routes query −73%)
+- HERE Maps distance matrix cached in Redis (cold: 9.4 s → warm: 0.06 s)
+- Mapbox GL cluster source replaces DOM-marker-per-vehicle (200-vehicle mobile fix)
+
+### Changed
+- OrgScope plug added to authenticated pipeline (all v1 + v2 API routes now org-scoped)
+- ErrorHandler centralized: DB pool exhaustion → 503 + Retry-After, optimizer timeout → 202
+
+---
+
+## [0.5.0] — 2026-03-15 — Scale & Security Phase (March–April 2026)
 
 ### Added
 - Redis caching layer (Cache + KeyBuilder) with fleet-namespaced keys and telemetry
@@ -39,7 +78,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
-## [Unreleased] — Previous Phase
+## [0.1.0-beta] — 2026-01-20 — Production & Integration Phase
 
 ### Added
 - Fleet channel presence tracking for dispatchers (Phoenix Presence)
