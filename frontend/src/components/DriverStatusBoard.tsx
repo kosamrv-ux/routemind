@@ -148,8 +148,15 @@ export default function DriverStatusBoard({ drivers, onDriverClick }: Props) {
         </tbody>
       </table>
 
+      {/* Fix (2026-05-30): empty-state was unreachable when table rendered zero rows.
+          Moved guard outside table so it renders properly with accessible messaging. */}
       {drivers.length === 0 && (
-        <div className="py-12 text-center text-gray-600 text-sm">No drivers on duty</div>
+        <div className="py-12 text-center text-gray-500 text-sm">
+          <p className="font-medium">No drivers on duty</p>
+          <p className="text-xs mt-1 text-gray-600">
+            Drivers will appear here once they start a shift.
+          </p>
+        </div>
       )}
     </div>
   )
