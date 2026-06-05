@@ -162,9 +162,58 @@ See `.env.example` for the full annotated list. Key variables:
 
 ---
 
+## Production Deployment
+
+Routemind v1.0.0 is production-ready.  The recommended deployment is AWS ECS
+Fargate + RDS PostgreSQL 15 + ElastiCache Redis 7.  See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
+for the full runbook.
+
+### Quick-start production checklist
+
+- [ ] Set `SECRET_KEY_BASE`, `GUARDIAN_SECRET`, `DATABASE_URL`, `REDIS_URL`
+- [ ] Set `HERE_API_KEY` for geocoding and distance matrix
+- [ ] Set `STRIPE_WEBHOOK_SECRET` if using Stripe billing integration
+- [ ] Set `OKTA_CLIENT_ID`/`OKTA_CLIENT_SECRET` or `GOOGLE_OAUTH_CLIENT_ID` for SSO
+- [ ] Run `mix ecto.migrate` before promoting a new release
+- [ ] Configure `BASE_URL` for SSO callback URL generation
+- [ ] Set `ECTO_POOL_SIZE=20` on production ECS tasks (matched to vCPU count)
+
+### Monitoring
+
+- Phoenix LiveDashboard: available at `/dashboard` (dev only)
+- Prometheus metrics: `/metrics` (scraped by CloudWatch agent in ECS)
+- Sentry error tracking: set `SENTRY_DSN`
+- PagerDuty alerting: set `PAGERDUTY_ROUTING_KEY`
+
+### Infrastructure
+
+Terraform modules live in `infra/`:
+
+```bash
+cd infra
+terraform init
+terraform workspace select staging
+terraform apply
+```
+
+See [docs/DISASTER_RECOVERY.md](docs/DISASTER_RECOVERY.md) for RTO/RPO targets
+and failover runbooks.
+
+---
+
 ## API Overview
 
-All endpoints are versioned under `/api/v1`. Authentication uses Bearer JWT tokens.
+Authentication: Bearer JWT (user sessions) or `X-API-Key` header (machine-to-machine).
+Full API reference: [docs/API.md](docs/API.md) · OpenAPI spec: [docs/api/openapi.yaml](docs/api/openapi.yaml)
+
+### API versions
+
+| Version | Base path | Status |
+|---|---|---|
+| v2 | `/api/v2/` | Current — all new features |
+| v1 | `/api/v1/` | Maintained — sunset 2027-01-01 |
+
+Migration guide: [docs/api/v1-to-v2-migration.md](docs/api/v1-to-v2-migration.md)
 
 ### Authentication
 ```
@@ -253,16 +302,8 @@ routemind/
 
 ## Contributing
 
-1. Fork the repo and create a feature branch: `git checkout -b feat/your-feature`
-2. Follow conventional commit format: `feat(scope): description`
-3. Ensure `make test` passes locally before opening a PR
-4. Open a pull request against `main` — the CI pipeline must be green
-
-### Code Style
-
-- **Elixir**: `mix format` enforced in CI, Credo linting
-- **TypeScript**: ESLint + Prettier enforced in CI
-- **Python**: Ruff + Black enforced in CI
+See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) for the full guide including
+dev setup, branch naming, commit conventions, testing, and the pull request process.
 
 ---
 
