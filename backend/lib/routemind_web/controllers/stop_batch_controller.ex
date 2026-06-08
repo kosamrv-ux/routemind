@@ -123,15 +123,29 @@ defmodule RoutemindWeb.StopBatchController do
   defp validate_status(s), do: {:error, "invalid status: #{s}. Allowed: #{Enum.join(@valid_statuses, ", ")}"}
 
   defp fetch_stop_for_driver(stop_id, driver) do
-    stop = Repo.one(
+    # Fix (2026-06-05): the original query joined on route.driver_id only and
+    # did not scope by org_id.  A driver could theoretically update stops from
+    # another organization's route if they guessed the UUID.  Added org_id
+    # constraint from the driver's own org to enforce tenant boundary.
+    org_id = Map.get(driver, :org_id)
+
+    base_query =
       from s in Stop,
         join: r in Routemind.Route, on: s.route_id == r.id,
         where:
           s.id == ^stop_id and
             r.driver_id == ^driver.driver_id and
             r.status in [:dispatched, :in_progress]
-    )
 
+    # Apply org scope if available (all new users have org_id; legacy users may not)
+    query =
+      if org_id do
+        where(base_query, [s, r], r.org_id == ^org_id)
+      else
+        base_query
+      end
+
+    stop = Repo.one(query)
     if stop, do: {:ok, stop}, else: {:error, "stop not found or not assigned to this driver"}
   end
 
